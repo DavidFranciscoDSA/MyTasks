@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ turma.nome }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .material-card { display: flex; align-items: center; gap: 20px; padding: 15px; border: 1px solid #eee; margin-bottom: 10px; border-radius: 8px; }
+        .text-danger { color: #e74c3c; } .text-primary { color: #3498db; } .text-success { color: #27ae60; }
+        .text-warning { color: #f39c12; } .text-info { color: #17a2b8; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📚 {{ turma.nome }}</h1>
+        <p>Professor(a): <strong>{{ turma.professor.nome }}</strong></p>
+        <hr>
+        {% if turma.materiais %}
+            {% for mat in turma.materiais %}
+            <div class="material-card">
+                <i class="fa-solid {{ get_icon_class(mat.arquivo_url) }} fa-3x"></i>
+                <div style="flex-grow: 1;">
+                    <h4 style="margin:0">{{ mat.titulo }}</h4>
+                    <small>Postado em: {{ mat.data_upload.strftime('%d/%m/%Y') }}</small>
+                </div>
+                <a href="{{ url_for('static', filename='uploads/' + mat.arquivo_url) }}" download>Baixar</a>
+            </div>
+            {% endfor %}
+        {% else %}
+            <p>Nenhum material disponível.</p>
+        {% endif %}
+        <br><a href="/">Voltar</a>
+    </div>
+</body>
+</html>

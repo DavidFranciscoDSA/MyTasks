@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyTasks - Materiais didáticos</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>Área do Aluno</h1>
+        <p>Digite o token fornecido pelo teu professor:</p>
+        
+        {% with messages = get_flashed_messages() %}
+          {% if messages %}
+            <p style="color: red;">{{ messages[0] }}</p>
+          {% endif %}
+        {% endwith %}
+
+        <form action="/acesso-aluno" method="POST">
+            <input type="text" name="token" placeholder="Ex: a1b2c3d4" required>
+            <button type="submit">Acessar Materiais</button>
+        </form>
+        <hr>
+        <a href="/login" style="font-size: 0.8rem; color: #7f8c8d;">Área do Professor</a>
+    </div>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <title>Painel do Professor</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .turma-header { background: #fff; border: 1px solid #ddd; padding: 15px; margin-bottom: 5px; cursor: pointer; border-radius: 8px; display: flex; justify-content: space-between; }
+        .turma-acoes { display: none; padding: 20px; background: #f9f9f9; border: 1px solid #ddd; border-top: none; border-radius: 0 0 8px 8px; margin-bottom: 15px; }
+        .active + .turma-acoes { display: block; }
+        .text-danger { color: #e74c3c; } .text-primary { color: #3498db; } .text-success { color: #27ae60; }
+        .text-warning { color: #f39c12; } .text-info { color: #17a2b8; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div style="display: flex; justify-content: space-between;">
+            <h1>Prof. {{ current_user.nome }}</h1>
+            <a href="/logout">Sair</a>
+        </div>
+
+        <form action="/criar-turma" method="POST" style="margin-bottom: 30px;">
+            <input type="text" name="nome_turma" placeholder="Nome da Nova Turma" required>
+            <button type="submit">Criar Turma</button>
+        </form>
+
+        {% for turma in turmas %}
+        <div class="turma-header" onclick="this.classList.toggle('active')">
+            <strong>{{ turma.nome }}</strong>
+            <span>▼</span>
+        </div>
+        <div class="turma-acoes">
+            <p>Token: <code>{{ turma.token }}</code></p>
+            <form action="/upload/{{ turma.id }}" method="POST" enctype="multipart/form-data">
+                <input type="file" name="arquivo" required>
+                <button type="submit">Enviar</button>
+            </form>
+            <hr>
+            {% for mat in turma.materiais %}
+            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                <span><i class="fa-solid {{ get_icon_class(mat.arquivo_url) }}"></i> {{ mat.titulo }}</span>
+                <a href="{{ url_for('excluir_material', material_id=mat.id) }}" style="color:red">Excluir</a>
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+</body>
+</html>
