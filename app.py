@@ -7,16 +7,27 @@ from models import db, Professor, Turma, Material
 
 app = Flask(__name__)
 
-# --- CONFIGURAÇÕES ---
-app.config['SECRET_KEY'] = 'uma-chave-mestra-educacional-2026'
+# --- CONFIGURAÇÕES DE PRODUÇÃO ---
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'chave-padrao-segura-2026')
 app.config['UPLOAD_FOLDER'] = 'static/uploads'
-app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', 'postgresql://user_edu:password_safe@db:5432/edu_db')
+
+# Correção automática de 'postgres://' para 'postgresql://' (exigência do SQLAlchemy)
+uri = os.getenv('DATABASE_URL')
+if uri and uri.startswith("postgres://"):
+    uri = uri.replace("postgres://", "postgresql://", 1)
+app.config['SQLALCHEMY_DATABASE_URI'] = uri
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
+# Inicialização do Banco e Login
 db.init_app(app)
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'login'
+
+# --- CRIAÇÃO DAS TABELAS (ESSENCIAL PARA O RENDER) ---
+# Isso garante que as tabelas sejam criadas mesmo usando Gunicorn
+with app.app_context():
+    db.create_all()
 
 @login_manager.user_loader
 def load_user(user_id):
@@ -27,23 +38,17 @@ def get_icon_class(filename):
     ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
     icons = {
         'pdf': 'fa-file-pdf text-danger',
-        'doc': 'fa-file-word text-primary',
-        'docx': 'fa-file-word text-primary',
-        'xls': 'fa-file-excel text-success',
-        'xlsx': 'fa-file-excel text-success',
-        'ppt': 'fa-file-powerpoint text-warning',
-        'pptx': 'fa-file-powerpoint text-warning',
-        'jpg': 'fa-file-image text-info',
-        'jpeg': 'fa-file-image text-info',
-        'png': 'fa-file-image text-info',
-        'zip': 'fa-file-archive text-secondary',
-        'rar': 'fa-file-archive text-secondary'
+        'doc': 'fa-file-word text-primary', 'docx': 'fa-file-word text-primary',
+        'xls': 'fa-file-excel text-success', 'xlsx': 'fa-file-excel text-success',
+        'ppt': 'fa-file-powerpoint text-warning', 'pptx': 'fa-file-powerpoint text-warning',
+        'jpg': 'fa-file-image text-info', 'jpeg': 'fa-file-image text-info', 'png': 'fa-file-image text-info',
+        'zip': 'fa-file-archive text-secondary', 'rar': 'fa-file-archive text-secondary'
     }
     return icons.get(ext, 'fa-file text-muted')
 
 app.jinja_env.globals.update(get_icon_class=get_icon_class)
 
-# --- ROTAS ---
+# --- ROTAS PRINCIPAIS ---
 
 @app.route('/')
 def index():
@@ -55,19 +60,25 @@ def acesso_aluno():
     turma = Turma.query.filter_by(token=token_input).first()
     if turma:
         return render_template('materiais_aluno.html', turma=turma)
-    flash('Token inválido!')
+    flash('Token inválido ou turma não encontrada.')
     return redirect(url_for('index'))
 
 @app.route('/cadastro', methods=['GET', 'POST'])
 def cadastro():
     if request.method == 'POST':
+        email = request.form.get('email')
+        if Professor.query.filter_by(email=email).first():
+            flash('Este email já está registrado.')
+            return redirect(url_for('cadastro'))
+        
         novo_prof = Professor(
             nome=request.form.get('nome'),
-            email=request.form.get('email'),
+            email=email,
             senha_hash=generate_password_hash(request.form.get('senha'))
         )
         db.session.add(novo_prof)
         db.session.commit()
+        flash('Conta criada! Faça o login.')
         return redirect(url_for('login'))
     return render_template('cadastro.html')
 
@@ -78,7 +89,7 @@ def login():
         if prof and check_password_hash(prof.senha_hash, request.form.get('senha')):
             login_user(prof)
             return redirect(url_for('dashboard'))
-        flash('Credenciais inválidas.')
+        flash('Email ou senha incorretos.')
     return render_template('login.html')
 
 @app.route('/logout')
@@ -96,20 +107,27 @@ def dashboard():
 @app.route('/criar-turma', methods=['POST'])
 @login_required
 def criar_turma():
-    nova_turma = Turma(nome=request.form.get('nome_turma'), professor_id=current_user.id)
-    db.session.add(nova_turma)
-    db.session.commit()
+    nome = request.form.get('nome_turma')
+    if nome:
+        nova_turma = Turma(nome=nome, professor_id=current_user.id)
+        db.session.add(nova_turma)
+        db.session.commit()
     return redirect(url_for('dashboard'))
 
 @app.route('/upload/<int:turma_id>', methods=['POST'])
 @login_required
 def upload_arquivo(turma_id):
+    turma = Turma.query.get_or_404(turma_id)
+    if turma.professor_id != current_user.id:
+        return redirect(url_for('dashboard'))
+
     file = request.files.get('arquivo')
     if file and file.filename != '':
         filename = secure_filename(file.filename)
         path = os.path.join(app.root_path, app.config['UPLOAD_FOLDER'])
         os.makedirs(path, exist_ok=True)
         file.save(os.path.join(path, filename))
+        
         novo_material = Material(titulo=filename, arquivo_url=filename, turma_id=turma_id)
         db.session.add(novo_material)
         db.session.commit()
@@ -121,12 +139,12 @@ def excluir_material(material_id):
     mat = Material.query.get_or_404(material_id)
     if mat.turma.professor_id == current_user.id:
         file_path = os.path.join(app.root_path, app.config['UPLOAD_FOLDER'], mat.arquivo_url)
-        if os.path.exists(file_path): os.remove(file_path)
+        if os.path.exists(file_path):
+            os.remove(file_path)
         db.session.delete(mat)
         db.session.commit()
     return redirect(url_for('dashboard'))
 
 if __name__ == '__main__':
-    with app.app_context():
-        db.create_all()
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    # O Gunicorn ignora este bloco, por isso a criação de tabelas foi movida para cima
+    app.run(host='0.0.0.0', port=5000)
